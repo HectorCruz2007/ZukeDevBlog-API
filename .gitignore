@@ -1,0 +1,13 @@
+# Token de GitHub: nunca se sube
+.env
+
+# Datos locales
+zukedev.db
+site/
+static/img/*
+!static/img/.gitkeep
+
+# Python
+venv/
+__pycache__/
+.pytest_cache/

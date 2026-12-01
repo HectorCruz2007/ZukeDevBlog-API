@@ -1,0 +1,53 @@
+ZukeDevBlog-API/
+├── main.py             # Crea la app, CORS para el front, routers en /api/v1, errores y /static
+├── data.py              # Base de datos SQLite: tablas, datos de ejemplo y funciones para leer y guardar
+├── generator.py         # Generador de sitios: corre los 3 pasos en segundo plano y guarda su avance
+├── site_builder.py      # Crea las páginas HTML del blog y copia las imágenes que usan los posts
+├── github_pages.py      # Sube el sitio a GitHub Pages con la API de GitHub (un commit)
+├── config.py            # Lee .env: token, repositorio y rama de GitHub Pages (y JWT_SECRET)
+├── .env.example         # Plantilla del .env (cópiala como .env y llénala)
+├── .env                 # Tu token de GitHub, repositorio y JWT_SECRET (lo creas tú; no se sube a GitHub)
+├── .gitignore           # Excluye .env, zukedev.db, site/, venv/ e imágenes subidas
+├── templates_built_in.py # Las 4 plantillas incluidas
+├── security.py          # Login con bcrypt, JWT HS256 (1 h, con versión de contraseña), get_current_user() -> 401, require_admin() -> 403
+├── rate_limit.py        # Límite de intentos fallidos (login y cambio de contraseña) en memoria -> 429
+├── errors.py            # Formato estándar {error, message, fields}; 422 -> 400 VALIDATION con posición del bloque
+├── utils.py             # Rutas de carpetas, now() en UTC, contraseñas con bcrypt y slugs únicos
+├── pytest.ini           # Configura pytest para importar los módulos desde la raíz
+├── models/
+│   ├── __init__.py
+│   ├── base.py          # CamelModel: snake_case en Python, camelCase en JSON
+│   ├── user.py          # Role, LoginIn, PasswordChangeIn, UserInternal, UserOut, TokenOut
+│   ├── block.py         # Tipos de bloque (Block para posts, TemplateBlock para plantillas)
+│   ├── post.py          # PostIn, Post, PostCreatedOut, PostSummary, PostListOut
+│   ├── build.py         # BUILD_STEPS, BuildIn, BuildAccepted, BuildStep, SiteOut, BuildOut
+│   ├── metrics.py       # MetricsOut y sus partes (posts, visitas, contenido, generaciones)
+│   ├── public.py        # PublicPost, PublicPostSummary, PublicPostList
+│   ├── template.py      # TemplateIn, Template, TemplateSummary
+│   ├── image.py         # ImageOut
+│   └── error.py         # ErrorOut
+├── routes/
+│   ├── __init__.py
+│   ├── auth.py          # POST /auth/login (con límite de intentos), PUT /auth/password
+│   ├── blocks.py        # GET /blocks (catálogo del editor, solo admin)
+│   ├── builds.py        # POST /builds, GET /builds, GET /builds/{id} (solo admin; 409 si ya hay una en proceso)
+│   ├── sites.py         # GET /sites/{id}: destino en GitHub Pages (solo admin)
+│   ├── images.py        # POST /images (solo admin, JPG/PNG, máximo 5 MB)
+│   ├── metrics.py       # GET /metrics (solo admin)
+│   ├── posts.py         # POST, PUT, DELETE (solo admin) · GET, GET /{id} (reader: solo publicados)
+│   ├── templates.py     # GET, POST, PUT, DELETE /templates (solo admin; incluidas protegidas)
+│   └── public.py        # Vista previa del blog: GET /public/posts, GET /public/posts/{slug}, POST .../views (sin token)
+├── static/
+│   └── img/             # Imágenes subidas
+│       └── .gitkeep
+├── tests/
+│   ├── conftest.py      # Las pruebas usan una base temporal y nunca tu .env
+│   └── test_cms.py      # 86 pruebas con pytest + TestClient (GitHub simulado, JWT, bcrypt, límite de intentos y cambio de contraseña)
+├── site_assets/
+│   └── style.css        # Estilos del blog publicado (los mismos del front)
+├── site/                # Se crea al generar: copia local de lo que se sube a GitHub Pages
+├── zukedev.db           # Se crea al encender la API (bórralo para empezar de cero)
+├── requirements.txt
+├── CONTRATO.md          # Contrato de la API: arquitectura, endpoints, modelos, errores y decisiones
+├── README.md
+└── tree.txt
