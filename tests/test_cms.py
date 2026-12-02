@@ -56,6 +56,8 @@ def fresh_data(tmp_path, monkeypatch):
     monkeypatch.setattr(generator, "RUN_IN_BACKGROUND", False)  # la generación termina dentro de la petición
     monkeypatch.delenv("GITHUB_PAGES_TOKEN", raising=False)  # sin GitHub, salvo en las pruebas que usan el fixture github
     monkeypatch.delenv("GITHUB_PAGES_REPO", raising=False)
+    monkeypatch.delenv("GITHUB_LANDING_REPO", raising=False)
+    monkeypatch.setattr(generator, "LANDING_DIR", tmp_path / "site_landing")
 
 
 @pytest.fixture
@@ -389,6 +391,43 @@ def test_delete_post(client):
     response = client.delete(f"{API}/posts/{post['id']}", headers=admin)
     assert response.status_code == 204
     assert client.get(f"{API}/posts/{post['id']}", headers=admin).status_code == 404
+    assert post["id"] not in [p["id"] for p in client.get(f"{API}/posts", headers=admin).json()["posts"]]
+    assert client.delete(f"{API}/posts/{post['id']}", headers=admin).status_code == 404  # ya no existe para el CMS
+    assert client.put(f"{API}/posts/{post['id']}", headers=admin, json=NEW_POST).status_code == 404
+
+
+def test_delete_post_keeps_views_in_metrics(client):
+    """Eliminar oculta el post, pero no se borra: sus visitas y su título siguen en las métricas."""
+    admin = login(client, ADMIN)
+    post = create_post(client, admin)
+    for _ in range(3):
+        data.add_view(post["slug"], now())
+    before = client.get(f"{API}/metrics", headers=admin).json()
+    assert client.delete(f"{API}/posts/{post['id']}", headers=admin).status_code == 204
+
+    after = client.get(f"{API}/metrics", headers=admin).json()
+    assert after["views"]["total"] == before["views"]["total"] == 3
+    assert after["posts"]["total"] == before["posts"]["total"] - 1
+    top = after["topPosts"][0]
+    assert (top["slug"], top["title"], top["views"], top["postId"]) == (post["slug"], post["title"], 3, None)
+    assert data.deleted_titles() == {post["slug"]: post["title"]}  # sigue en la base
+
+
+def test_deleted_post_slug_is_not_reused(client):
+    """Un post nuevo con el mismo título no hereda las visitas del eliminado."""
+    admin = login(client, ADMIN)
+    old = create_post(client, admin)
+    client.delete(f"{API}/posts/{old['id']}", headers=admin)
+    assert create_post(client, admin)["slug"] == f"{old['slug']}-2"
+
+
+def test_deleted_post_leaves_next_build(client, github):
+    admin = login(client, ADMIN)
+    post = create_post(client, admin, status="published")
+    client.delete(f"{API}/posts/{post['id']}", headers=admin)
+    build = start_build(client, admin)
+    assert build["status"] == "ready"
+    assert build["postCount"] == 1  # solo el post de bienvenida
 
 
 def test_unknown_route_uses_standard_error(client):
@@ -551,7 +590,7 @@ def test_site_info(client, github):
     site = client.get(f"{API}/sites/1", headers=login(client, ADMIN)).json()
     assert site == {"id": 1, "name": "ZukeDevBlog", "provider": "GitHub Pages", "repo": "hector/zukedevblog",
                     "branch": "main", "url": "https://hector.github.io/zukedevblog/", "configured": True}
-    assert client.get(f"{API}/sites/2", headers=login(client, ADMIN)).status_code == 404
+    assert client.get(f"{API}/sites/3", headers=login(client, ADMIN)).status_code == 404
 
 
 def test_site_info_not_configured(client):

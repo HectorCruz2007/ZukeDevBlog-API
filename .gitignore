@@ -4,6 +4,7 @@
 # Datos locales
 zukedev.db
 site/
+site_landing/
 static/img/*
 !static/img/.gitkeep
 

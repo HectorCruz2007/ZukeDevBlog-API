@@ -64,11 +64,13 @@ def update_post(post_id: int, post_in: PostIn, admin: UserInternal = Depends(req
     status_code=204,
     response_class=Response,
     summary="Eliminar post (solo admin)",
+    description=("El post deja de aparecer en el CMS y en el blog desde la siguiente generación, pero no se borra de la "
+                 "base: se conserva oculto para no perder sus visitas en las métricas. No se puede restaurar desde la API."),
     responses=doc_errors(401, 403, 404),
 )
 def delete_post(post_id: int, admin: UserInternal = Depends(require_admin)) -> Response:
     get_post_or_404(post_id)
-    data.delete_post(post_id)
+    data.delete_post(post_id, now())
     return Response(status_code=204)
 
 

@@ -2,7 +2,7 @@
 
 Cada función abre su propia conexión, así funciona bien con las peticiones en paralelo de FastAPI.
 Para empezar de cero, borra zukedev.db: al encender la API se vuelve a crear con los dos usuarios,
-un post de bienvenida y las plantillas incluidas (sin visitas ni generaciones de ejemplo).
+un post de bienvenida, la landing de ZukeDevLanding y las plantillas incluidas (sin visitas ni generaciones de ejemplo).
 """
 
 import json
@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Set
 
+from landing_seed import default_landing
+from models.landing import LandingIn
 from models.post import Post
 from models.template import Template
 from models.user import UserInternal
@@ -45,7 +47,8 @@ CREATE TABLE IF NOT EXISTS posts (
     status      TEXT NOT NULL CHECK (status IN ('draft', 'published')),
     author_id   INTEGER NOT NULL REFERENCES users(id),
     created_at  TEXT NOT NULL,
-    updated_at  TEXT NOT NULL
+    updated_at  TEXT NOT NULL,
+    deleted_at  TEXT                        -- si tiene fecha, el post está eliminado (oculto) pero no se borra
 );
 CREATE TABLE IF NOT EXISTS templates (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,11 +69,17 @@ CREATE TABLE IF NOT EXISTS builds (
     steps       TEXT,                       -- pasos [{name, status}] en JSON
     log         TEXT,                       -- registro en JSON
     url         TEXT,                       -- dirección en GitHub Pages
-    commit_url  TEXT                        -- commit en GitHub
+    commit_url  TEXT,                       -- commit en GitHub
+    site_id     INTEGER NOT NULL DEFAULT 1  -- 1 = blog, 2 = landing
 );
 CREATE TABLE IF NOT EXISTS site (
     slug TEXT PRIMARY KEY,
     post TEXT NOT NULL                      -- post del sitio publicado en JSON
+);
+CREATE TABLE IF NOT EXISTS landing (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),  -- hay una sola landing
+    content    TEXT NOT NULL,                       -- todo su contenido en JSON
+    updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS views (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,12 +89,13 @@ CREATE TABLE IF NOT EXISTS views (
 CREATE INDEX IF NOT EXISTS idx_views_at ON views(at);
 """
 
-TABLES = ["views", "site", "builds", "templates", "posts", "settings", "users"]
+TABLES = ["views", "landing", "site", "builds", "templates", "posts", "settings", "users"]
 
 # Columnas que se agregaron después: si la base es de una versión anterior, se crean al iniciar
 NEW_COLUMNS = {
-    "builds": ["steps TEXT", "log TEXT", "url TEXT", "commit_url TEXT"],
+    "builds": ["steps TEXT", "log TEXT", "url TEXT", "commit_url TEXT", "site_id INTEGER NOT NULL DEFAULT 1"],
     "users": ["token_version INTEGER NOT NULL DEFAULT 0"],
+    "posts": ["deleted_at TEXT"],
 }
 
 
@@ -147,7 +157,7 @@ def _row_to_build(row: sqlite3.Row) -> dict:
         "posts": [Post.model_validate(p) for p in json.loads(row["posts"])],
         "steps": json.loads(row["steps"]) if row["steps"] else None,
         "log": json.loads(row["log"]) if row["log"] else [],
-        "url": row["url"], "commit_url": row["commit_url"],
+        "url": row["url"], "commit_url": row["commit_url"], "site_id": row["site_id"],
     }
 
 
@@ -199,18 +209,19 @@ POST_SELECT = "SELECT p.*, u.name AS author_name FROM posts p JOIN users u ON u.
 
 
 def list_posts() -> List[Post]:
-    """Todos los posts, del más nuevo al más viejo."""
+    """Todos los posts que no están eliminados, del más nuevo al más viejo."""
     with connect() as conn:
-        return [_row_to_post(r) for r in conn.execute(f"{POST_SELECT} ORDER BY p.id DESC")]
+        return [_row_to_post(r) for r in conn.execute(f"{POST_SELECT} WHERE p.deleted_at IS NULL ORDER BY p.id DESC")]
 
 
 def get_post(post_id: int) -> Optional[Post]:
     with connect() as conn:
-        row = conn.execute(f"{POST_SELECT} WHERE p.id = ?", (post_id,)).fetchone()
+        row = conn.execute(f"{POST_SELECT} WHERE p.id = ? AND p.deleted_at IS NULL", (post_id,)).fetchone()
     return _row_to_post(row) if row else None
 
 
 def taken_slugs() -> Set[str]:
+    """Todos los slugs, también los de posts eliminados: así un post nuevo no hereda las visitas de uno borrado."""
     with connect() as conn:
         return {r["slug"] for r in conn.execute("SELECT slug FROM posts")}
 
@@ -239,9 +250,16 @@ def update_post(post: Post) -> Post:
     return get_post(post.id)
 
 
-def delete_post(post_id: int) -> None:
+def delete_post(post_id: int, at: datetime) -> None:
+    """Elimina un post sin borrarlo: solo se marca. Así sus visitas siguen contando en las métricas."""
     with connect() as conn:
-        conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
+        conn.execute("UPDATE posts SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", (_iso(at), post_id))
+
+
+def deleted_titles() -> Dict[str, str]:
+    """Título de cada post eliminado, por slug (las métricas lo usan para seguir mostrando sus visitas)."""
+    with connect() as conn:
+        return {r["slug"]: r["title"] for r in conn.execute("SELECT slug, title FROM posts WHERE deleted_at IS NOT NULL")}
 
 
 # ---------- Plantillas ----------
@@ -283,10 +301,14 @@ def delete_template(template_id: int) -> None:
 
 # ---------- Generaciones del sitio ----------
 
-def list_builds() -> List[dict]:
-    """De la más reciente a la más antigua."""
+def list_builds(site_id: Optional[int] = None) -> List[dict]:
+    """De la más reciente a la más antigua (de un sitio, o de todos si no se indica)."""
     with connect() as conn:
-        return [_row_to_build(r) for r in conn.execute("SELECT * FROM builds ORDER BY id DESC")]
+        if site_id is None:
+            rows = conn.execute("SELECT * FROM builds ORDER BY id DESC")
+        else:
+            rows = conn.execute("SELECT * FROM builds WHERE site_id = ? ORDER BY id DESC", (site_id,))
+        return [_row_to_build(r) for r in rows]
 
 
 def get_build(build_id: int) -> Optional[dict]:
@@ -304,11 +326,12 @@ def insert_build(build: dict) -> dict:
     """Guarda una generación nueva y le pone su id."""
     with connect() as conn:
         cur = conn.execute(
-            "INSERT INTO builds (status, started_at, finished_at, message, posts, steps, log, url, commit_url) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO builds (status, started_at, finished_at, message, posts, steps, log, url, commit_url, site_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (build["status"], _iso(build["started_at"]), _iso(build["finished_at"]), build["message"],
              _to_json(build["posts"]), json.dumps(build.get("steps"), ensure_ascii=False),
-             json.dumps(build.get("log", []), ensure_ascii=False), build.get("url"), build.get("commit_url")),
+             json.dumps(build.get("log", []), ensure_ascii=False), build.get("url"), build.get("commit_url"),
+             build.get("site_id", 1)),
         )
         build["id"] = cur.lastrowid
     return build
@@ -346,6 +369,27 @@ def replace_site(posts: List[Post]) -> None:
         conn.execute("DELETE FROM site")
         conn.executemany("INSERT INTO site (slug, post) VALUES (?, ?)",
                          [(p.slug, json.dumps(_dump(p), ensure_ascii=False)) for p in posts])
+
+
+# ---------- Landing ----------
+
+def get_landing() -> Optional[dict]:
+    """El contenido de la landing y cuándo se guardó, o None si todavía no existe."""
+    with connect() as conn:
+        row = conn.execute("SELECT content, updated_at FROM landing WHERE id = 1").fetchone()
+    return {"content": json.loads(row["content"]), "updated_at": _dt(row["updated_at"])} if row else None
+
+
+def save_landing(content: dict, updated_at: datetime) -> None:
+    with connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO landing (id, content, updated_at) VALUES (1, ?, ?)",
+                     (json.dumps(content, ensure_ascii=False), _iso(updated_at)))
+
+
+def ensure_landing() -> None:
+    """Si la base no tiene landing (base nueva o de una versión anterior), crea la que ya tenía ZukeDevLanding."""
+    if get_landing() is None:
+        save_landing(LandingIn.model_validate(default_landing()).model_dump(mode="json", by_alias=True), now())
 
 
 # ---------- Visitas ----------
@@ -423,6 +467,8 @@ def _seed() -> None:
     for item in BUILT_IN_TEMPLATES:
         insert_template(built_in=True, created_at=created, updated_at=created, **item)
 
+    ensure_landing()
+
 
 WELCOME_SLUG = "bienvenido-a-zukedevblog"
 
@@ -466,6 +512,7 @@ def init() -> None:
         empty = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
     if empty:
         _seed()
+    ensure_landing()  # bases de versiones anteriores: se agrega la landing sin tocar nada más
     sync_admin_email()
     purge_example_data()
 

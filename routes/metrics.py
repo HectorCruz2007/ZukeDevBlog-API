@@ -53,10 +53,12 @@ def get_metrics(
     # ---------- Más vistos ----------
     by_slug = Counter(v["slug"] for v in all_views)
     cms_by_slug = {p.slug: p for p in posts}
+    deleted = data.deleted_titles()  # los posts eliminados siguen contando sus visitas
     top = []
     for slug, views in by_slug.most_common(5):
         post = cms_by_slug.get(slug) or site.get(slug)
-        top.append(TopPost(slug=slug, title=post.title if post else slug, views=views,
+        title = post.title if post else deleted.get(slug, slug)
+        top.append(TopPost(slug=slug, title=title, views=views,
                            post_id=cms_by_slug[slug].id if slug in cms_by_slug else None))
 
     # ---------- Contenido ----------
@@ -64,7 +66,7 @@ def get_metrics(
     types = Counter(b.type for b in blocks)
 
     # ---------- Generaciones ----------
-    builds = data.list_builds()
+    builds = data.list_builds(site_id=1)  # las métricas cuentan las generaciones del blog
     ready = [b for b in builds if b["status"] == "ready"]
 
     return MetricsOut(

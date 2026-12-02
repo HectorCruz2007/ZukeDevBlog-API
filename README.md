@@ -1,9 +1,10 @@
 # ZukeDevBlog – API (versión completa)
 
-API en **FastAPI** de ZukeDevBlog. Reúne en un solo servidor las tres partes del proyecto:
+API en **FastAPI** de ZukeDevBlog. Reúne en un solo servidor las partes del proyecto:
 
 - **CMS:** inicio de sesión, subida de imágenes, posts con **editor por bloques**, **plantillas** y **métricas**.
-- **Generador de sitios:** crea las páginas HTML del blog con los posts publicados y las sube a **GitHub Pages**.
+- **Landing:** guarda el contenido del portafolio (hero, proyectos, habilidades y redes) para editarlo desde el CMS.
+- **Generador de sitios:** crea las páginas HTML del blog con los posts publicados, y la de la landing, y las sube a **GitHub Pages** (cada una a su propio repositorio).
 - **Servidor web:** el blog publicado está en GitHub Pages. La API conserva rutas públicas (`/public`) como vista previa local del blog y para registrar visitas.
 
 ## Repositorios del proyecto
@@ -13,6 +14,7 @@ API en **FastAPI** de ZukeDevBlog. Reúne en un solo servidor las tres partes de
 | **API** (este repositorio) | https://github.com/HectorCruz2007/ZukeDevBlog-API |
 | **Front del CMS** (React + Vite) | https://github.com/HectorCruz2007/ZukeDevBlog-Front |
 | **Blog publicado** (lo que genera la API; no se edita a mano) | https://github.com/HectorCruz2007/ZukeDevBlog · https://hectorcruz2007.github.io/ZukeDevBlog/ |
+| **Landing publicada** (también la genera la API; no se edita a mano) | https://github.com/HectorCruz2007/ZukeDevLanding · https://hectorcruz2007.github.io/ZukeDevLanding/ |
 
 ## Documentación
 
@@ -54,7 +56,7 @@ Para que el generador publique en GitHub Pages, antes hay que crear el archivo `
 pytest -v
 ```
 
-86 pruebas. No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
+128 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
 
 - Usan una base temporal (`tests/conftest.py`), así que no tocan tu `zukedev.db`.
 - Nunca suben nada a GitHub: ignoran tu `.env` y usan una imitación de la API de GitHub que guarda los archivos en memoria.
@@ -108,17 +110,22 @@ Las contraseñas de la tabla son públicas (están en este README). **Cambia la 
 | GET | `/api/v1/posts?page=1&limit=10&status=draft` | Listar posts, sin bloques (el lector solo ve publicados) | admin, reader | 200 |
 | GET | `/api/v1/posts/{id}` | Ver un post con sus bloques | admin, reader | 200 |
 | PUT | `/api/v1/posts/{id}` | Editar post (lista completa de bloques) | admin | 200 |
-| DELETE | `/api/v1/posts/{id}` | Eliminar post | admin | 204 |
-| POST | `/api/v1/builds` | Generar el sitio (body `{"siteId": 1}`) | admin | 202 |
-| GET | `/api/v1/builds` | Historial de generaciones | admin | 200 |
+| DELETE | `/api/v1/posts/{id}` | Eliminar post (se oculta, no se borra; ver más abajo) | admin | 204 |
+| GET | `/api/v1/landing` | Ver el contenido de la landing | admin | 200 |
+| PUT | `/api/v1/landing` | Guardar la landing completa (no la publica) | admin | 200 |
+| GET | `/api/v1/landing/technologies` | Iconos de tecnologías disponibles para los proyectos | admin | 200 |
+| POST | `/api/v1/builds` | Generar un sitio (body `{"siteId": 1}` blog o `{"siteId": 2}` landing) | admin | 202 |
+| GET | `/api/v1/builds?siteId=2` | Historial de generaciones (`siteId` es opcional) | admin | 200 |
 | GET | `/api/v1/builds/{id}` | Estado de una generación (pasos, registro y enlace a GitHub Pages) | admin | 200 |
-| GET | `/api/v1/sites/1` | Destino en GitHub Pages y si ya está configurado | admin | 200 |
+| GET | `/api/v1/sites/1` | Destino del blog en GitHub Pages y si ya está configurado (`/sites/2` para la landing) | admin | 200 |
 | GET | `/api/v1/public/posts?page=1&limit=10` | Lista pública del blog | Todos (sin token) | 200 |
 | GET | `/api/v1/public/posts/{slug}` | Post público con sus bloques | Todos (sin token) | 200 |
 | POST | `/api/v1/public/posts/{slug}/views` | Registrar una visita | Todos (sin token) | 204 |
 | GET | `/api/v1/metrics?days=14&tzOffset=-360` | Métricas: visitas, contenido y generaciones | admin | 200 |
 
 Las rutas privadas usan el header `Authorization: Bearer <token>`.
+
+Además de la API hay tres rutas de archivos, sin token: `/static/img/...` (imágenes subidas), `/landing-assets/...` (imágenes e iconos que trae la plantilla de la landing) y `/landing-preview/` (la última landing generada, para revisarla en el navegador).
 
 ## Generador de sitios y GitHub Pages
 
@@ -134,7 +141,21 @@ Las rutas privadas usan el header `Authorization: Bearer <token>`.
 - Si la API se apaga durante una generación, al volver a encenderla esa generación se marca como `failed`.
 - Las rutas `/public` son la **vista previa local**: devuelven lo mismo que se publicó en la última generación exitosa. Publicar o editar un post no cambia el blog hasta que se genera el sitio otra vez.
 - Al empezar, la base no tiene generaciones y las rutas `/public` están vacías hasta la primera generación exitosa. Si tu base es de una versión anterior, la generación #1 y las visitas de ejemplo que traía se borran una sola vez al encender la API; tus posts, visitas reales y generaciones no se tocan.
+- **Eliminar un post no lo borra de la base.** `DELETE /posts/{id}` solo lo marca como eliminado (columna `deleted_at`): desaparece de las listas del CMS, de las métricas de contenido y del blog en la siguiente generación, pero sus visitas siguen contando y en **Más vistos** conserva su título. Su slug queda reservado, así que un post nuevo con el mismo título recibe otro slug (`mi-viaje-2`) y no hereda esas visitas. Desde la API no se puede restaurar.
 - En el CMS, **Publicar** (en un borrador) guarda el post como publicado y genera el sitio en un solo paso. **Guardar cambios** en un post ya publicado no regenera el blog: hay que ir a **Generar sitio**.
+
+## La landing
+
+La landing (`ZukeDevLanding`) es el portafolio de ZukeDev. El CMS guarda su contenido como un solo documento (`GET /landing`, `PUT /landing`) y el generador la publica en **su propio repositorio**, aparte del blog.
+
+- **Qué se edita:** nombre y logo del encabezado, enlaces del encabezado, hero (foto, saludo, descripción, imagen del personaje y botón de GitHub), proyectos (nombre, descripción, imagen, enlace y tecnologías), habilidades (nombre, descripción e imagen) y redes del pie (enlace, correo o texto para copiar).
+- **Blogs recientes:** no se escriben. La landing muestra los 4 últimos posts del blog ya publicado (el que dejó la última generación del blog), con portada, título, resumen y fecha. Cada tarjeta lleva al post en el blog. Si acabas de publicar posts, genera primero el blog y después la landing.
+- **Fechas:** salen como `dd/mm/aaaa hh:mm` con la diferencia de horas de `LANDING_UTC_OFFSET` (por defecto `-6`).
+- **Contenido inicial:** la primera vez que se enciende la API (o en una base de una versión anterior) se carga el contenido que ya tenía `ZukeDevLanding`. El correo no se escribe en el código: se toma de `ADMIN_EMAIL` del `.env`, o queda como `correo@ejemplo.com` para que lo cambies en Landing > Redes.
+- **Imágenes:** se suben con `POST /images` (como las de los posts) o se pega una dirección `https://`. Las del contenido inicial vienen en `landing_template/assets/images/`.
+- **Plantilla:** el CSS, el JavaScript y los iconos de la landing están en `landing_template/`. El generador los copia tal cual al repositorio de la landing.
+- **Generar:** `POST /builds` con `{"siteId": 2}`. La página se guarda también en `site_landing/` (se ve en `http://127.0.0.1:8000/landing-preview/`) y se sube en un solo commit. No hace falta que haya posts publicados.
+- **Cuidado:** cada generación reemplaza todo el contenido del repositorio de la landing (queda `index.html`, `css/`, `js/`, `assets/`, `README.md`, `tree.txt` y `.nojekyll`). Lo que tengas ahí a mano se pierde.
 
 ## Publicar en GitHub Pages
 
@@ -180,9 +201,24 @@ GITHUB_PAGES_REPO=TU_USUARIO/ZukeDevBlog
 GITHUB_PAGES_BRANCH=main
 ```
 
-**5. Reinicia la API**
+**5. (Opcional) Agrega la landing**
 
-En el CMS, la página **Generar sitio** debe mostrar el destino. Pulsa **Generar sitio**: al terminar aparece el botón **Ver en GitHub Pages**.
+La landing va en otro repositorio, con el mismo proceso:
+
+1. Usa el repositorio `ZukeDevLanding` (**Public**, con al menos un archivo, por ejemplo el README). Cada generación reemplaza todo su contenido.
+2. En **Settings → Pages** elige **Deploy from a branch**, rama `main`, carpeta `/ (root)`.
+3. Edita el token del paso 3 (Settings → Developer settings → Fine-grained tokens) y en **Repository access** agrega también `ZukeDevLanding`, o crea uno nuevo con los dos repositorios. Mantén **Contents: Read and write**.
+4. Agrega al `.env`:
+
+```
+GITHUB_LANDING_REPO=TU_USUARIO/ZukeDevLanding
+GITHUB_LANDING_BRANCH=main
+LANDING_UTC_OFFSET=-6
+```
+
+**6. Reinicia la API**
+
+En el CMS, la página **Generar sitio** debe mostrar el destino (pestañas **Blog** y **Landing**). Pulsa **Generar blog** o **Generar landing**: al terminar aparece el botón **Ver en GitHub Pages**.
 
 > **Cuidado:** el archivo `.env` tiene tu token. No lo compartas ni lo subas a GitHub. El `.gitignore` ya lo excluye, junto con `zukedev.db` y `site/`.
 
@@ -192,7 +228,8 @@ En el CMS, la página **Generar sitio** debe mostrar el destino. Pulsa **Generar
 |---|---|
 | Falta configurar GitHub Pages | Crea `.env` (paso 4) y reinicia la API |
 | GitHub rechazó el token | El token está mal copiado o venció: crea uno nuevo |
-| No se encontró el repositorio | Revisa `GITHUB_PAGES_REPO` (`usuario/repositorio`) y que el token tenga acceso a ese repo |
+| No se encontró el repositorio | Revisa `GITHUB_PAGES_REPO` o `GITHUB_LANDING_REPO` (`usuario/repositorio`) y que el token tenga acceso a ese repo |
+| Falta configurar el repositorio de la landing | Agrega `GITHUB_LANDING_REPO` al `.env` (paso 5) y reinicia la API |
 | GitHub no dio permiso para escribir | Al token le falta **Contents: Read and write** |
 | El repositorio está vacío | Agrega un README al repo desde GitHub y vuelve a generar |
 
@@ -213,7 +250,7 @@ En el CMS, la página **Generar sitio** debe mostrar el destino. Pulsa **Generar
 
 La API usa **SQLite**, que ya viene con Python (no hay que instalar nada). Todo se guarda en el archivo `zukedev.db`, en la carpeta del proyecto.
 
-- La primera vez que se enciende la API, se crea `zukedev.db` con las tablas, los dos usuarios, el post de bienvenida y las plantillas incluidas. Las siguientes veces se usa lo que ya está guardado.
+- La primera vez que se enciende la API, se crea `zukedev.db` con las tablas, los dos usuarios, el post de bienvenida, la landing y las plantillas incluidas. Las siguientes veces se usa lo que ya está guardado.
 - **Para empezar de cero**, apaga la API, borra `zukedev.db` y vuelve a encenderla.
 - La sesión sigue abierta si reinicias la API: el JWT sigue siendo válido mientras no expire, no cambie `JWT_SECRET` y no se cambie la contraseña.
 - Para usar otro archivo, define la variable de entorno `ZUKEDEV_DB` (las pruebas lo hacen para usar una base temporal).
@@ -224,7 +261,8 @@ La API usa **SQLite**, que ya viene con Python (no hay que instalar nada). Todo 
 | `settings` | Ajustes internos, como la clave para firmar los JWT si no está en `.env` |
 | `posts` | Posts; los bloques van en una columna JSON |
 | `templates` | Plantillas incluidas y propias (bloques en JSON) |
-| `builds` | Generaciones del sitio: copia de los posts, pasos, registro y enlaces de GitHub |
+| `landing` | El contenido de la landing (una sola fila, en JSON) y cuándo se guardó |
+| `builds` | Generaciones de los sitios (`site_id` 1 blog, 2 landing): copia de los posts, pasos, registro y enlaces de GitHub |
 | `site` | El sitio publicado (lo que devuelven las rutas `/public`) |
 | `views` | Una fila por visita: slug y fecha |
 
@@ -285,6 +323,8 @@ En los errores de bloques, `fields` indica la posición del bloque: `blocks.2.ur
 ## Diferencias con el contrato (`CONTRATO.md`)
 
 El contrato describe esta versión, con los mismos nombres y respuestas. Solo cambia lo interno:
+
+- La landing se agregó después: `GET /landing`, `PUT /landing`, `GET /landing/technologies`, `siteId` 2 en `POST /builds` y `GET /sites/2` están en el contrato (secciones 4.5 y 6.2).
 
 - El CMS, el generador y la vista previa del blog corren en el mismo servidor. El blog publicado está aparte, en GitHub Pages.
 - Las visitas solo se cuentan en la vista previa: GitHub Pages solo sirve archivos y no puede avisar a la API local.

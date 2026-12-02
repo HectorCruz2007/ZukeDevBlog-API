@@ -1,6 +1,6 @@
 # ZukeDevBlog
 
-Proyecto de un blog personal dividido en tres partes: **CMS**, **Generador de sitios** y **Servidor web**. Este documento describe la arquitectura y los contratos de API de cada parte. Corresponde a la versión completa del proyecto: esta API (`ZukeDevBlog-API`) y su front (`ZukeDevBlog-Front`).
+Proyecto de un blog personal y su landing (portafolio), dividido en tres partes: **CMS**, **Generador de sitios** y **Servidor web**. Este documento describe la arquitectura y los contratos de API de cada parte. Corresponde a la versión completa del proyecto: esta API (`ZukeDevBlog-API`) y su front (`ZukeDevBlog-Front`).
 
 ---
 
@@ -10,8 +10,8 @@ ZukeDevBlog permite escribir publicaciones con un **editor por bloques** (empeza
 
 | Parte | Función | Quién la usa |
 |---|---|---|
-| **CMS** | Guarda y administra el contenido: posts (con su contenido por bloques), plantillas e imágenes. Ofrece el catálogo de bloques del editor, valida los datos, controla los permisos y calcula las métricas. | Administrador |
-| **Generador de sitios** | Toma los posts publicados del CMS, genera con ellos las páginas HTML del blog y las sube a GitHub Pages. | Administrador |
+| **CMS** | Guarda y administra el contenido: posts (con su contenido por bloques), plantillas, imágenes y la landing (portafolio). Ofrece el catálogo de bloques del editor, valida los datos, controla los permisos y calcula las métricas. | Administrador |
+| **Generador de sitios** | Toma los posts publicados del CMS, genera con ellos las páginas HTML del blog y las sube a GitHub Pages. También genera la landing con su contenido y los últimos posts del blog, y la sube a su propio repositorio. | Administrador |
 | **Servidor web** | **GitHub Pages** sirve el blog generado (páginas HTML estáticas). La API conserva las rutas `/public` como vista previa local del blog y para registrar visitas. | Lectores (público) |
 
 ### Flujo de funcionamiento
@@ -40,6 +40,7 @@ ZukeDevBlog permite escribir publicaciones con un **editor por bloques** (empeza
 5. El generador crea las páginas HTML con los posts `published` y las sube en un solo commit al repositorio de GitHub Pages.
 6. Los lectores abren el blog en GitHub Pages (`https://<usuario>.github.io/<repositorio>/`). En la vista previa local (`GET /public/posts/{slug}`) cada lectura registra una visita (`POST /public/posts/{slug}/views`).
 7. El administrador consulta las métricas (`GET /metrics`).
+8. La landing se edita con `GET /landing` y `PUT /landing` y se publica con `POST /builds` y `{"siteId": 2}`: el generador usa su contenido más los 4 últimos posts del blog ya publicado y la sube al repositorio de la landing.
 
 ---
 
@@ -206,11 +207,12 @@ Ejemplo:
 | id | int | |
 | status | string | `in_progress`, `ready` o `failed` |
 | startedAt / finishedAt | fecha | `finishedAt` es `null` mientras está en proceso |
-| postCount | int | Posts publicados incluidos |
+| siteId | int | `1` blog, `2` landing |
+| postCount | int | Posts publicados incluidos (blog) o blogs recientes que muestra la landing |
 | url | string | Dirección del blog en GitHub Pages cuando está `ready` (`null` si no se publicó) |
 | commitUrl | string | Commit de GitHub con el que se publicó |
 | message | string | Motivo cuando está `failed` |
-| steps | lista `{name, status}` | Pasos: leer posts publicados del CMS, generar páginas HTML, publicar en GitHub Pages. `status`: `done`, `running`, `pending` o `failed` |
+| steps | lista `{name, status}` | Pasos: leer posts publicados del CMS (o la landing y los blogs recientes), generar páginas HTML, publicar en GitHub Pages. `status`: `done`, `running`, `pending` o `failed` |
 | log | lista de strings | Registro de la generación |
 
 **Sitio publicado en GitHub Pages:**
@@ -252,6 +254,40 @@ Ejemplo de bloques de plantilla:
 
 Plantillas incluidas: **Diario de viaje**, **Tutorial**, **Reseña** y **Notas rápidas**.
 
+### 4.5 Landing
+
+La landing se guarda como un solo documento. Los blogs recientes no forman parte de él: salen de los últimos posts del blog ya publicado.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| pageTitle | string | Título de la pestaña del navegador (máx. 120) |
+| brand | `{name, logo}` | Nombre y logo del encabezado |
+| headerLinks | lista `{label, url}` | Enlaces a la derecha del menú (máx. 6) |
+| hero | objeto | `avatar`, `title`, `description` (máx. 300), `image`, `githubLabel`, `githubUrl`, `contactLabel` |
+| projectsUrl | string o `null` | Enlace de "Ver todos los proyectos"; `null` = no se muestra |
+| projects | lista (máx. 12) | `title` (máx. 80), `description` (máx. 600), `image` (opcional), `url` (opcional), `technologies` (hasta 8, sin repetir) |
+| skills | lista (máx. 12) | `name` (máx. 80), `description` (máx. 900), `image` (opcional) |
+| networks | lista (máx. 12) | `label`, `kind` y `value`. `kind`: `url` (dirección http/https), `email` (correo, abre `mailto:`) o `copy` (copia el texto) |
+| updatedAt | fecha | Solo en las respuestas |
+
+- **Imágenes:** una subida con `POST /images`, una dirección `https://` o una que trae la plantilla (`/landing-assets/images/...`). La API las guarda sin la dirección del servidor y las devuelve completas.
+- **Enlaces:** deben empezar con `http://` o `https://` (`#ancla` también en los del encabezado). Otros esquemas, como `javascript:`, se rechazan.
+- **Tecnologías** (lista cerrada, `GET /landing/technologies`): `css`, `forge`, `gdscript`, `html`, `java`, `javascript`, `rust`, `tscn`.
+- **Secciones vacías:** una lista vacía oculta su sección (y su enlace del menú) en la página generada.
+
+**Blogs recientes (automático):** los 4 posts más nuevos del último blog generado con éxito. El primero se muestra grande y los otros tres con su fecha (`dd/mm/aaaa hh:mm`, con la diferencia de horas de `LANDING_UTC_OFFSET`, por defecto `-6`). Cada tarjeta enlaza a su post en el blog.
+
+**Página publicada en el repositorio de la landing:**
+
+| Archivo | Contenido |
+|---|---|
+| `index.html` | La landing completa |
+| `css/styles.css`, `js/main.js` | Estilos y comportamiento (de la plantilla) |
+| `assets/icons/...`, `assets/images/...` | Iconos de tecnologías e imágenes que usa el contenido |
+| `README.md`, `tree.txt`, `.nojekyll` | Aviso de que el repositorio es generado, lista de archivos y configuración de GitHub Pages |
+
+Cada generación reemplaza todo el contenido de ese repositorio.
+
 ### Decisiones de diseño
 
 - **Contenido por bloques.** En lugar de campos fijos, el contenido es una lista de bloques. El administrador puede agregar, mover y borrar bloques, y el post tiene la estructura que necesite.
@@ -262,10 +298,15 @@ Plantillas incluidas: **Diario de viaje**, **Tutorial**, **Reseña** y **Notas r
 - **Las imágenes se suben por separado.** Primero se envían a `POST /images`, que devuelve una URL, y el post (portada o bloque `image`) solo guarda esa URL. Así la API de posts trabaja únicamente con JSON.
 - **El autor se obtiene del token.** No se envía en el body, para evitar que alguien publique a nombre de otra persona.
 - **JWT sin sesiones guardadas.** La API no guarda los tokens: los acepta si la firma y el vencimiento son válidos. El permiso se decide con el rol guardado en la base, no con el del token.
+- **Eliminar es ocultar.** `DELETE /posts/{id}` no borra el registro: lo marca como eliminado para no perder sus visitas en las métricas. El post deja de existir para el CMS (`404`) y el blog lo quita en la siguiente generación. Su slug no se reutiliza.
 - **Borradores y publicados.** Un post nuevo es `draft` hasta que se cambia a `published`. El CMS muestra ambos al admin; el generador y el servidor web solo usan los publicados.
 - **GitHub Pages como servidor web.** El blog publicado son páginas HTML estáticas en un repositorio de GitHub con Pages activado. El generador las sube con la API de GitHub en un solo commit, que reemplaza el sitio anterior completo (así desaparecen los posts que ya no están publicados). El token de GitHub se guarda en el archivo `.env` de la API y nunca aparece en sus respuestas.
 - **El blog cambia al generar el sitio.** GitHub Pages y la vista previa (`/public`) muestran la última generación exitosa. Publicar o editar un post no cambia el blog hasta que se genera otra vez.
-- **Una generación a la vez.** Mientras una generación está `in_progress`, `POST /builds` responde `409`, para que dos commits no se pisen.
+- **Una generación a la vez.** Mientras una generación (de cualquiera de los dos sitios) está `in_progress`, `POST /builds` responde `409`, para que dos commits no se pisen.
+- **La landing es un solo documento.** Se lee y se guarda completa (`GET` y `PUT /landing`), igual que la lista de bloques de un post. Es un portafolio chico con orden fijo de secciones, así que no hace falta una ruta por proyecto o habilidad.
+- **Landing en su propio repositorio.** El blog y la landing son dos sitios (`siteId` 1 y 2) que se publican con el mismo mecanismo pero en repositorios distintos, con un solo token que debe tener acceso a los dos. Como cada commit reemplaza todo el repositorio, el de la landing no puede tener nada escrito a mano.
+- **Blogs recientes salen del blog publicado.** La landing muestra los últimos posts de la última generación del blog, no los de la base de datos, para que cada tarjeta lleve a un post que ya existe en GitHub Pages.
+- **Tecnologías e iconos cerrados.** Un proyecto solo elige entre los iconos del catálogo (`GET /landing/technologies`), y los enlaces solo pueden ser `http` o `https`. Así la página generada no incluye esquemas peligrosos como `javascript:`.
 - **Visitas solo en la vista previa.** GitHub Pages solo sirve archivos y no puede llamar a la API local, así que las visitas se cuentan en la vista previa del blog.
 - **Slug único y estable.** Si ya existe un post con el mismo slug, se le agrega un número (`mi-viaje`, `mi-viaje-2`). El slug no cambia al editar el título, para no romper los enlaces publicados.
 - **Visitas sin cuenta.** El blog registra una visita por post y por sesión del navegador. Las métricas se agrupan por día en la zona horaria del administrador (`tzOffset`).
@@ -284,15 +325,18 @@ Plantillas incluidas: **Diario de viaje**, **Tutorial**, **Reseña** y **Notas r
 | CMS | GET | `/posts` | Listar posts | admin, reader |
 | CMS | GET | `/posts/{id}` | Ver un post con sus bloques | admin, reader |
 | CMS | PUT | `/posts/{id}` | Editar post | admin |
-| CMS | DELETE | `/posts/{id}` | Eliminar post | admin |
+| CMS | DELETE | `/posts/{id}` | Eliminar post (borrado lógico) | admin |
 | CMS | GET | `/templates` | Listar plantillas | admin |
 | CMS | GET | `/templates/{id}` | Ver una plantilla con sus bloques | admin |
 | CMS | POST | `/templates` | Crear plantilla | admin |
 | CMS | PUT | `/templates/{id}` | Editar plantilla (no las incluidas) | admin |
 | CMS | DELETE | `/templates/{id}` | Eliminar plantilla (no las incluidas) | admin |
 | CMS | GET | `/metrics` | Métricas del blog y del contenido | admin |
-| Generador | POST | `/builds` | Generar el sitio | admin |
-| Generador | GET | `/builds` | Historial de generaciones | admin |
+| CMS | GET | `/landing` | Ver el contenido de la landing | admin |
+| CMS | PUT | `/landing` | Guardar la landing completa | admin |
+| CMS | GET | `/landing/technologies` | Iconos de tecnologías disponibles | admin |
+| Generador | POST | `/builds` | Generar el blog (`siteId` 1) o la landing (`siteId` 2) | admin |
+| Generador | GET | `/builds` | Historial de generaciones (`?siteId=` opcional) | admin |
 | Generador | GET | `/builds/{id}` | Estado de una generación | admin |
 | Generador | GET | `/sites/{id}` | Destino en GitHub Pages | admin |
 | Servidor web (vista previa) | GET | `/public/posts` | Lista pública de posts | No |
@@ -531,15 +575,59 @@ Obligatorios: `title`, `subtitle`, `blocks` (mínimo 1 bloque válido).
 
 ---
 
+#### `GET /landing`
+- **Descripción:** El contenido completo de la landing (modelo 4.5).
+- **Auth:** admin
+- **Respuesta 200:**
+```json
+{
+  "pageTitle": "ZukeDev - Portafolio",
+  "brand": { "name": "ZukeDev", "logo": "http://127.0.0.1:8000/landing-assets/images/logo.jpg" },
+  "headerLinks": [{ "label": "GitHub", "url": "https://github.com/HectorCruz2007" }],
+  "hero": {
+    "avatar": "http://127.0.0.1:8000/landing-assets/images/avatar.jpg",
+    "title": "Hola! soy Zuke",
+    "description": "Estudiante de ITIID y aprendiz de Godot Engine para desarrollo de videojuegos.",
+    "image": "http://127.0.0.1:8000/landing-assets/images/hero-character.png",
+    "githubLabel": "GitHub - HectorCruz2007",
+    "githubUrl": "https://github.com/HectorCruz2007",
+    "contactLabel": "Información de contacto"
+  },
+  "projectsUrl": "https://github.com/HectorCruz2007?tab=repositories",
+  "projects": [{ "title": "MelonMint", "description": "…", "image": "…", "url": null, "technologies": ["rust", "html"] }],
+  "skills": [{ "name": "GDScript", "description": "…", "image": "…" }],
+  "networks": [{ "label": "Discord", "kind": "copy", "value": "usuario" }],
+  "updatedAt": "2026-12-01T23:59:00Z"
+}
+```
+- **Errores:** 401 · 403
+
+#### `PUT /landing`
+- **Descripción:** Reemplaza todo el contenido de la landing. No la publica: para eso se usa `POST /builds` con `siteId` 2.
+- **Auth:** admin
+- **Body:** la landing completa, igual a la respuesta de `GET /landing` sin `updatedAt`
+- **Respuesta 200:** la landing guardada (con `updatedAt`)
+- **Errores:** 400 `VALIDATION` con `fields` como `hero.githubUrl` o `projects.0.technologies.0` · 401 · 403
+
+#### `GET /landing/technologies`
+- **Descripción:** Los iconos que se pueden poner en un proyecto (lista cerrada).
+- **Auth:** admin
+- **Respuesta 200:**
+```json
+[{ "id": "forge", "label": "Forge", "icon": "http://127.0.0.1:8000/landing-assets/icons/forge.png" }]
+```
+- **Errores:** 401 · 403
+
 ### 6.2 Generador de sitios
 
 #### `POST /builds`
-- **Descripción:** Inicia la generación del sitio con los posts publicados del CMS. Corre en segundo plano en tres pasos: leer posts, generar las páginas HTML y subirlas a GitHub Pages.
+- **Descripción:** Inicia la generación de un sitio. Con `siteId` 1 (blog) usa los posts publicados del CMS; con `siteId` 2 (landing) usa su contenido y los últimos posts del blog ya publicado, y no pide que haya posts. Corre en segundo plano en tres pasos: leer, generar las páginas HTML y subirlas a GitHub Pages (cada sitio a su repositorio). Solo corre una generación a la vez, de cualquiera de los dos sitios.
 - **Auth:** admin
 - **Body:**
 ```json
 { "siteId": 1 }
 ```
+`siteId`: `1` blog, `2` landing.
 - **Respuesta 202:**
 ```json
 { "buildId": 7, "status": "in_progress" }
@@ -547,10 +635,10 @@ Obligatorios: `title`, `subtitle`, `blocks` (mínimo 1 bloque válido).
 - **Errores:** 400 falta `siteId` · 401 · 403 · 404 el sitio no existe · 409 `BUILD_IN_PROGRESS` ya hay una generación en proceso
 
 #### `GET /builds`
-- **Descripción:** Historial de generaciones, de la más reciente a la más antigua.
+- **Descripción:** Historial de generaciones, de la más reciente a la más antigua. Con `?siteId=1` o `?siteId=2` solo las de ese sitio.
 - **Auth:** admin
 - **Respuesta 200:** lista de generaciones (modelo 4.3)
-- **Errores:** 401 · 403
+- **Errores:** 400 `siteId` no es un número · 401 · 403
 
 #### `GET /builds/{id}`
 - **Descripción:** Estado de una generación. Mientras `status` es `in_progress`, se consulta cada segundo para ver el avance.
@@ -559,6 +647,7 @@ Obligatorios: `title`, `subtitle`, `blocks` (mínimo 1 bloque válido).
 ```json
 {
   "id": 7,
+  "siteId": 1,
   "status": "ready",
   "startedAt": "2026-11-25T20:58:00Z",
   "finishedAt": "2026-11-25T20:58:04Z",
@@ -581,7 +670,7 @@ Obligatorios: `title`, `subtitle`, `blocks` (mínimo 1 bloque válido).
 ---
 
 #### `GET /sites/{id}`
-- **Descripción:** Datos del sitio y a dónde se publica. El CMS lo usa para mostrar el destino antes de generar. Nunca devuelve el token.
+- **Descripción:** Datos del sitio (1 blog, 2 landing) y a dónde se publica. El CMS lo usa para mostrar el destino antes de generar. Nunca devuelve el token.
 - **Auth:** admin
 - **Respuesta 200:**
 ```json
@@ -595,7 +684,7 @@ Obligatorios: `title`, `subtitle`, `blocks` (mínimo 1 bloque válido).
   "configured": true
 }
 ```
-`configured` es `false` si falta el token o el repositorio en `.env`.
+`configured` es `false` si falta el token o el repositorio en `.env` (`GITHUB_PAGES_REPO` para el blog, `GITHUB_LANDING_REPO` para la landing). El sitio 2 se llama `ZukeDev (landing)`.
 - **Errores:** 401 · 403 · 404 el sitio no existe
 
 ---

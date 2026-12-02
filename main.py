@@ -6,8 +6,9 @@ import config
 import data
 import generator
 from errors import register_error_handlers
-from routes import auth, blocks, builds, images, metrics, posts, public, sites, templates
-from utils import IMAGES_DIR, STATIC_DIR
+from routes import auth, blocks, builds, images, landing, metrics, posts, public, sites, templates
+from landing_builder import TEMPLATE_DIR
+from utils import BASE_DIR, IMAGES_DIR, STATIC_DIR
 
 API_PREFIX = "/api/v1"
 
@@ -20,7 +21,7 @@ app = FastAPI(
     title="ZukeDevBlog - API del CMS",
     version="2.0.0",
     description=(
-        "API de ZukeDevBlog: CMS (autenticación, imágenes, posts con editor por bloques, plantillas y métricas), generador de sitios que publica en GitHub Pages, y vista previa del blog. "
+        "API de ZukeDevBlog: CMS (autenticación, imágenes, posts con editor por bloques, plantillas y métricas), contenido de la landing, generador de sitios (blog y landing) que publica en GitHub Pages, y vista previa del blog. "
         "Solo el administrador escribe; el lector solo ve los posts publicados. Los datos se guardan en SQLite (zukedev.db).\n\n"
         "**Usuarios:** `hector@mail.com` / `admin123` (admin) · `lector@mail.com` / `lector123` (reader)."
     ),
@@ -42,11 +43,17 @@ app.include_router(posts.router, prefix=API_PREFIX)
 app.include_router(blocks.router, prefix=API_PREFIX)
 app.include_router(templates.router, prefix=API_PREFIX)
 app.include_router(builds.router, prefix=API_PREFIX)
+app.include_router(landing.router, prefix=API_PREFIX)
 app.include_router(sites.router, prefix=API_PREFIX)
 app.include_router(public.router, prefix=API_PREFIX)
 app.include_router(metrics.router, prefix=API_PREFIX)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+# Imágenes e iconos que trae la plantilla de la landing (para mostrarlos en el editor)
+app.mount("/landing-assets", StaticFiles(directory=TEMPLATE_DIR / "assets"), name="landing-assets")
+# Vista previa de la landing: la última copia generada (carpeta site_landing/)
+app.mount("/landing-preview", StaticFiles(directory=BASE_DIR / "site_landing", html=True, check_dir=False),
+          name="landing-preview")
 
 
 @app.get("/", include_in_schema=False)

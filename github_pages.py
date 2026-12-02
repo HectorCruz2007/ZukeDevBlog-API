@@ -58,7 +58,7 @@ def _friendly_error(cfg: PagesConfig, status: int, detail: str) -> str:
         return "GitHub rechazó el token: no es válido o ya expiró. Crea uno nuevo y cámbialo en .env."
     if status == 404:
         return (f"No se encontró el repositorio {cfg.repo} o la rama {cfg.branch}, o el token no tiene acceso a él. "
-                "Revisa GITHUB_PAGES_REPO y los permisos del token.")
+                f"Revisa {cfg.repo_var} y los permisos del token (deben cubrir este repositorio).")
     if status == 409:
         return f"El repositorio {cfg.repo} está vacío. Créalo con la opción \"Add a README file\" y vuelve a generar."
     if status == 403:

@@ -29,6 +29,7 @@ class PagesConfig:
     token: str
     repo: str  # "usuario/repositorio"
     branch: str
+    repo_var: str = "GITHUB_PAGES_REPO"  # variable del .env que se menciona en los mensajes de error
 
     @property
     def configured(self) -> bool:
@@ -54,9 +55,28 @@ class PagesConfig:
 
 
 def pages_config() -> PagesConfig:
-    """Se lee en cada generación, así un cambio en .env se nota al reiniciar la API."""
+    """Destino del blog. Se lee en cada generación, así un cambio en .env se nota al reiniciar la API."""
     return PagesConfig(
         token=os.environ.get("GITHUB_PAGES_TOKEN", "").strip(),
         repo=os.environ.get("GITHUB_PAGES_REPO", "").strip().strip("/"),
         branch=os.environ.get("GITHUB_PAGES_BRANCH", "main").strip() or "main",
     )
+
+
+def landing_config() -> PagesConfig:
+    """Destino de la landing: otro repositorio, con el mismo token (debe tener acceso a los dos repositorios)."""
+    return PagesConfig(
+        token=os.environ.get("GITHUB_PAGES_TOKEN", "").strip(),
+        repo=os.environ.get("GITHUB_LANDING_REPO", "").strip().strip("/"),
+        branch=os.environ.get("GITHUB_LANDING_BRANCH", "main").strip() or "main",
+        repo_var="GITHUB_LANDING_REPO",
+    )
+
+
+def landing_utc_offset() -> int:
+    """Horas de diferencia con UTC para las fechas de la landing (LANDING_UTC_OFFSET, por defecto -6: centro de México)."""
+    try:
+        hours = int(os.environ.get("LANDING_UTC_OFFSET", "-6").strip())
+    except ValueError:
+        return -6
+    return hours if -12 <= hours <= 14 else -6
