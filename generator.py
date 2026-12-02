@@ -28,7 +28,7 @@ SITE_ID = BLOG_SITE_ID
 SITE_IDS = (BLOG_SITE_ID, LANDING_SITE_ID)
 SITE_NAMES = {BLOG_SITE_ID: "ZukeDevBlog", LANDING_SITE_ID: "ZukeDev (landing)"}
 SITE_DIR = BASE_DIR / "site"  # copia local de lo que se sube al repositorio del blog
-LANDING_DIR = BASE_DIR / "site_landing"  # copia local de la landing (también es su vista previa en /landing-preview)
+LANDING_DIR = BASE_DIR / "site_landing"  # copia local de la landing (la vista previa /landing-preview/ se arma aparte, no depende de esta carpeta)
 RUN_IN_BACKGROUND = True  # las pruebas lo cambian a False para que la generación termine en la misma petición
 
 _start_lock = threading.Lock()

@@ -6,9 +6,9 @@ import config
 import data
 import generator
 from errors import register_error_handlers
-from routes import auth, blocks, builds, images, landing, metrics, posts, public, sites, templates
+from routes import auth, blocks, builds, images, landing, landing_preview, metrics, posts, public, sites, templates
 from landing_builder import TEMPLATE_DIR
-from utils import BASE_DIR, IMAGES_DIR, STATIC_DIR
+from utils import IMAGES_DIR, STATIC_DIR
 
 API_PREFIX = "/api/v1"
 
@@ -47,13 +47,11 @@ app.include_router(landing.router, prefix=API_PREFIX)
 app.include_router(sites.router, prefix=API_PREFIX)
 app.include_router(public.router, prefix=API_PREFIX)
 app.include_router(metrics.router, prefix=API_PREFIX)
+app.include_router(landing_preview.router)  # /landing-preview/: vista previa de la landing (se arma al momento)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 # Imágenes e iconos que trae la plantilla de la landing (para mostrarlos en el editor)
 app.mount("/landing-assets", StaticFiles(directory=TEMPLATE_DIR / "assets"), name="landing-assets")
-# Vista previa de la landing: la última copia generada (carpeta site_landing/)
-app.mount("/landing-preview", StaticFiles(directory=BASE_DIR / "site_landing", html=True, check_dir=False),
-          name="landing-preview")
 
 
 @app.get("/", include_in_schema=False)

@@ -56,7 +56,7 @@ Para que el generador publique en GitHub Pages, antes hay que crear el archivo `
 pytest -v
 ```
 
-128 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
+134 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
 
 - Usan una base temporal (`tests/conftest.py`), así que no tocan tu `zukedev.db`.
 - Nunca suben nada a GitHub: ignoran tu `.env` y usan una imitación de la API de GitHub que guarda los archivos en memoria.
@@ -125,7 +125,7 @@ Las contraseñas de la tabla son públicas (están en este README). **Cambia la 
 
 Las rutas privadas usan el header `Authorization: Bearer <token>`.
 
-Además de la API hay tres rutas de archivos, sin token: `/static/img/...` (imágenes subidas), `/landing-assets/...` (imágenes e iconos que trae la plantilla de la landing) y `/landing-preview/` (la última landing generada, para revisarla en el navegador).
+Además de la API hay tres rutas de archivos, sin token: `/static/img/...` (imágenes subidas), `/landing-assets/...` (imágenes e iconos que trae la plantilla de la landing) y `/landing-preview/` (vista previa de la landing: se arma al momento con lo último que guardaste en el CMS, sin necesidad de generarla).
 
 ## Generador de sitios y GitHub Pages
 
@@ -154,7 +154,7 @@ La landing (`ZukeDevLanding`) es el portafolio de ZukeDev. El CMS guarda su cont
 - **Contenido inicial:** la primera vez que se enciende la API (o en una base de una versión anterior) se carga el contenido que ya tenía `ZukeDevLanding`. El correo no se escribe en el código: se toma de `ADMIN_EMAIL` del `.env`, o queda como `correo@ejemplo.com` para que lo cambies en Landing > Redes.
 - **Imágenes:** se suben con `POST /images` (como las de los posts) o se pega una dirección `https://`. Las del contenido inicial vienen en `landing_template/assets/images/`.
 - **Plantilla:** el CSS, el JavaScript y los iconos de la landing están en `landing_template/`. El generador los copia tal cual al repositorio de la landing.
-- **Generar:** `POST /builds` con `{"siteId": 2}`. La página se guarda también en `site_landing/` (se ve en `http://127.0.0.1:8000/landing-preview/`) y se sube en un solo commit. No hace falta que haya posts publicados.
+- **Generar:** `POST /builds` con `{"siteId": 2}`. La página se guarda también en `site_landing/` y se sube en un solo commit. La vista previa (`http://127.0.0.1:8000/landing-preview/`) no depende de esa carpeta: se construye al abrirla con el contenido guardado, así funciona aunque nunca hayas generado la landing. No hace falta que haya posts publicados.
 - **Cuidado:** cada generación reemplaza todo el contenido del repositorio de la landing (queda `index.html`, `css/`, `js/`, `assets/`, `README.md`, `tree.txt` y `.nojekyll`). Lo que tengas ahí a mano se pierde.
 
 ## Publicar en GitHub Pages

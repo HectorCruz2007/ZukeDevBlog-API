@@ -36,6 +36,7 @@ ZukeDevBlog-API/
 │   ├── builds.py        # POST /builds (siteId 1 blog, 2 landing), GET /builds?siteId=, GET /builds/{id} (solo admin; 409 si ya hay una en proceso)
 │   ├── sites.py         # GET /sites/{id}: destino en GitHub Pages del blog (1) o la landing (2) (solo admin)
 │   ├── landing.py       # GET /landing, PUT /landing, GET /landing/technologies (solo admin)
+│   ├── landing_preview.py # GET /landing-preview/: vista previa de la landing, armada al momento con el contenido guardado
 │   ├── images.py        # POST /images (solo admin, JPG/PNG, máximo 5 MB)
 │   ├── metrics.py       # GET /metrics (solo admin)
 │   ├── posts.py         # POST, PUT, DELETE (solo admin) · GET, GET /{id} (reader: solo publicados)
@@ -46,13 +47,13 @@ ZukeDevBlog-API/
 │       └── .gitkeep
 ├── tests/
 │   ├── conftest.py      # Las pruebas usan una base temporal y nunca tu .env
-│   ├── test_cms.py      # 86 pruebas con pytest + TestClient (GitHub simulado, JWT, bcrypt, límite de intentos y cambio de contraseña)
-│   └── test_landing.py  # 39 pruebas de la landing: contenido, validaciones, generación en su repositorio, fechas y migración de bases viejas
+│   ├── test_cms.py      # 89 pruebas con pytest + TestClient (GitHub simulado, JWT, bcrypt, límite de intentos y cambio de contraseña)
+│   └── test_landing.py  # 45 pruebas de la landing: contenido, validaciones, generación en su repositorio, vista previa, fechas y migración de bases viejas
 ├── site_assets/
 │   └── style.css        # Estilos del blog publicado (los mismos del front)
 ├── landing_template/    # Lo que usa la landing: css/styles.css, js/main.js, assets/icons/ (tecnologías) y assets/images/ (imágenes del contenido inicial)
 ├── site/                # Se crea al generar el blog: copia local de lo que se sube a GitHub Pages
-├── site_landing/        # Se crea al generar la landing: copia local y vista previa en /landing-preview/
+├── site_landing/        # Se crea al generar la landing: copia local de lo que se sube a su repositorio
 ├── zukedev.db           # Se crea al encender la API (bórralo para empezar de cero)
 ├── requirements.txt
 ├── CONTRATO.md          # Contrato de la API: arquitectura, endpoints, modelos, errores y decisiones

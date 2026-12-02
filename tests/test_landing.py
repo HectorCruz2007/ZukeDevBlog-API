@@ -390,3 +390,53 @@ def test_tree_file_looks_like_the_tree_command():
                                         "assets/icons/css.png", ".nojekyll"])
     assert text == (".\n├── assets\n│   └── icons\n│       ├── css.png\n│       └── GDscript.png\n"
                     "├── css\n│   └── styles.css\n└── index.html\n\n3 directories, 4 files\n")
+
+
+# --- Vista previa (/landing-preview/) ---
+
+def test_landing_preview_works_before_any_build(client):
+    """Sin haber generado nunca la landing (no existe site_landing/) la vista previa igual se ve."""
+    assert not generator.LANDING_DIR.exists()
+    response = client.get("/landing-preview/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "<!DOCTYPE html>" in response.text
+    assert 'href="css/styles.css"' in response.text
+
+
+def test_landing_preview_serves_css_js_and_icons(client):
+    css = client.get("/landing-preview/css/styles.css")
+    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
+    js = client.get("/landing-preview/js/main.js")
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"]
+    assert client.get("/landing-preview/index.html").status_code == 200
+
+
+def test_landing_preview_redirects_without_trailing_slash(client):
+    response = client.get("/landing-preview", follow_redirects=False)
+    assert response.status_code in (302, 307)
+    assert response.headers["location"].endswith("/landing-preview/")
+
+
+def test_landing_preview_shows_the_saved_content_without_building(client):
+    headers = login(client, ADMIN)
+    content = get_landing(client, headers)
+    content["hero"]["title"] = "Título guardado solo para la vista previa"
+    assert client.put(f"{API}/landing", json=content, headers=headers).status_code == 200
+    response = client.get("/landing-preview/")
+    assert "Título guardado solo para la vista previa" in response.text
+    assert not generator.LANDING_DIR.exists()  # no hizo falta generar nada
+
+
+def test_landing_preview_unknown_file_is_404(client):
+    response = client.get("/landing-preview/no-existe.html")
+    assert response.status_code == 404
+    assert response.json()["error"] == "NOT_FOUND"
+
+
+def test_landing_preview_without_content_is_404(client):
+    with data.connect() as conn:
+        conn.execute("DELETE FROM landing")
+    response = client.get("/landing-preview/")
+    assert response.status_code == 404
+    assert response.json()["error"] == "NOT_FOUND"
