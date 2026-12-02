@@ -54,6 +54,14 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/landing-assets", StaticFiles(directory=TEMPLATE_DIR / "assets"), name="landing-assets")
 
 
+@app.get("/health", include_in_schema=False)
+def health() -> dict:
+    """Para el healthcheck del contenedor: responde solo si la API arrancó y la base de datos contesta."""
+    with data.connect() as conn:
+        conn.execute("SELECT 1")
+    return {"status": "ok"}
+
+
 @app.get("/", include_in_schema=False)
 def root() -> dict:
     return {"message": "API del CMS de ZukeDevBlog funcionando", "docs": "/docs"}

@@ -1,0 +1,39 @@
+# Se copia al servidor junto con un archivo .env (ver .env.example). En el servidor no hay código fuente: solo imágenes ya construidas.
+name: zukedev
+
+services:
+  api:
+    image: ghcr.io/hectorcruz2007/zukedevblog-api:latest
+    restart: unless-stopped
+    env_file: .env                     # secretos: se leen en el servidor, nunca viajan dentro de la imagen
+    environment:
+      TRUST_PROXY: "1"                 # detrás de Caddy: la IP real viene en X-Forwarded-For (límite de intentos de login)
+      ZUKEDEV_DB: /data/zukedev.db
+      WEB_CONCURRENCY: "1"
+    volumes:
+      - zuke-data:/data                # base de datos SQLite
+      - zuke-images:/app/static/img    # imágenes subidas desde el CMS
+    expose:
+      - "8000"                         # solo visible para Caddy dentro de la red de Docker (no se publica en el host)
+
+  web:
+    image: ghcr.io/hectorcruz2007/zukedevblog-front:latest
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}   # dominio con HTTPS automático; ":80" = solo HTTP
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data               # certificados TLS
+      - caddy-config:/config
+
+volumes:
+  zuke-data:
+  zuke-images:
+  caddy-data:
+  caddy-config:

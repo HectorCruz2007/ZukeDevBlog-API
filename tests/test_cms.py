@@ -888,3 +888,9 @@ def test_secret_is_created_when_missing(client, monkeypatch):
     assert len(first) > 40 and security.jwt_secret() == first  # se guarda y se reutiliza
     headers = login(client, ADMIN)
     assert client.get(f"{API}/posts", headers=headers).status_code == 200
+
+
+def test_health_checks_database(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

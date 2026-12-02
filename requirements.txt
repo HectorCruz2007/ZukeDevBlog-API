@@ -1,7 +1,7 @@
+# Solo lo que necesita la API para atender peticiones reales (es lo que se instala en la imagen de producción).
 fastapi>=0.110
 uvicorn>=0.27
+gunicorn>=23.0
 python-multipart>=0.0.9
-pytest>=7.0
-httpx2
 pyjwt>=2.8
 bcrypt>=4.1

@@ -1,5 +1,5 @@
 ZukeDevBlog-API/
-├── main.py             # Crea la app, CORS para el front, routers en /api/v1, errores y /static
+├── main.py             # Crea la app, CORS para el front, routers en /api/v1, errores, /static, /health y las rutas de la landing
 ├── data.py              # Base de datos SQLite: tablas, datos de ejemplo y funciones para leer y guardar
 ├── generator.py         # Generador de sitios (blog y landing): corre los 3 pasos en segundo plano y guarda su avance
 ├── site_builder.py      # Crea las páginas HTML del blog y copia las imágenes que usan los posts
@@ -16,6 +16,15 @@ ZukeDevBlog-API/
 ├── errors.py            # Formato estándar {error, message, fields}; 422 -> 400 VALIDATION con posición del bloque
 ├── utils.py             # Rutas de carpetas, now() en UTC, contraseñas con bcrypt y slugs únicos
 ├── pytest.ini           # Configura pytest para importar los módulos desde la raíz
+├── Dockerfile           # Imagen de producción en dos etapas (builder + runtime), usuario sin privilegios y HEALTHCHECK
+├── .dockerignore        # Lo que no entra a la imagen: .env, base de datos, pruebas, venv
+├── DESPLIEGUE.md        # Guía de despliegue en AWS EC2, comando por comando
+├── .github/
+│   └── workflows/
+│       └── docker.yml   # CI: corre las pruebas y publica la imagen en ghcr.io al hacer push a main
+├── deploy/
+│   ├── docker-compose.yml # API + front (Caddy) con volúmenes para la base de datos y las imágenes; se copia al servidor
+│   └── .env.example     # Variables del servidor (JWT_SECRET, token de GitHub, dominio); en el servidor se llama .env
 ├── models/
 │   ├── __init__.py
 │   ├── base.py          # CamelModel: snake_case en Python, camelCase en JSON
@@ -47,7 +56,7 @@ ZukeDevBlog-API/
 │       └── .gitkeep
 ├── tests/
 │   ├── conftest.py      # Las pruebas usan una base temporal y nunca tu .env
-│   ├── test_cms.py      # 89 pruebas con pytest + TestClient (GitHub simulado, JWT, bcrypt, límite de intentos y cambio de contraseña)
+│   ├── test_cms.py      # 90 pruebas con pytest + TestClient (GitHub simulado, JWT, bcrypt, límite de intentos y cambio de contraseña)
 │   └── test_landing.py  # 45 pruebas de la landing: contenido, validaciones, generación en su repositorio, vista previa, fechas y migración de bases viejas
 ├── site_assets/
 │   └── style.css        # Estilos del blog publicado (los mismos del front)
@@ -55,7 +64,8 @@ ZukeDevBlog-API/
 ├── site/                # Se crea al generar el blog: copia local de lo que se sube a GitHub Pages
 ├── site_landing/        # Se crea al generar la landing: copia local de lo que se sube a su repositorio
 ├── zukedev.db           # Se crea al encender la API (bórralo para empezar de cero)
-├── requirements.txt
+├── requirements.txt     # Solo lo que necesita la API en producción (incluye gunicorn)
+├── requirements-dev.txt # Lo anterior más pytest y httpx2, para local y para la integración continua
 ├── CONTRATO.md          # Contrato de la API: arquitectura, endpoints, modelos, errores y decisiones
 ├── README.md
 └── tree.txt

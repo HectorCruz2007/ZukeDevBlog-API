@@ -1,0 +1,4 @@
+# Para trabajar en local y en la integración continua: lo de producción más las pruebas.
+-r requirements.txt
+pytest>=7.0
+httpx2

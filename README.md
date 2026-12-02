@@ -38,11 +38,11 @@ git clone https://github.com/HectorCruz2007/ZukeDevBlog-API.git
 cd ZukeDevBlog-API
 python -m venv venv
 venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn main:app --reload
 ```
 
-Si ya tenías el `venv` de antes, vuelve a correr `pip install -r requirements.txt`: ahora se usan `pyjwt` y `bcrypt`.
+`requirements.txt` trae solo lo que necesita la API en producción; `requirements-dev.txt` agrega las pruebas (`pytest`, `httpx2`) y es el que se usa en local. Si ya tenías el `venv` de antes, vuelve a correr `pip install -r requirements-dev.txt`: ahora también se instala `gunicorn`.
 
 Para que el generador publique en GitHub Pages, antes hay que crear el archivo `.env` (ver [Publicar en GitHub Pages](#publicar-en-github-pages)). Sin él, la API funciona igual, pero la generación se queda en la carpeta `site/` y no se publica.
 
@@ -56,7 +56,7 @@ Para que el generador publique en GitHub Pages, antes hay que crear el archivo `
 pytest -v
 ```
 
-134 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
+135 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
 
 - Usan una base temporal (`tests/conftest.py`), así que no tocan tu `zukedev.db`.
 - Nunca suben nada a GitHub: ignoran tu `.env` y usan una imitación de la API de GitHub que guarda los archivos en memoria.
@@ -270,7 +270,19 @@ Los bloques se guardan como JSON porque cada tipo tiene campos distintos; así u
 
 ## CORS
 
-La API acepta peticiones del front en `http://localhost:5173` y `http://127.0.0.1:5173` (puerto de Vite).
+La API acepta peticiones del front en `http://localhost:5173` y `http://127.0.0.1:5173` (puerto de Vite). En producción no hace falta ampliarlo: el front y la API se sirven desde el mismo dominio (Caddy reparte `/api` a la API), así que el navegador no hace peticiones entre orígenes.
+
+## Despliegue en producción (AWS EC2 con contenedores)
+
+La guía completa, comando por comando, está en [`DESPLIEGUE.md`](DESPLIEGUE.md). Resumen de cómo está armado:
+
+- **Imagen de la API** (`Dockerfile`, dos etapas): la primera instala las dependencias y se descarta; la final no trae `pip`, pruebas ni `.env`, y corre como `appuser` (sin privilegios).
+- **Servidor de aplicaciones:** `gunicorn` con `UvicornWorker`, **un solo worker** (`WEB_CONCURRENCY=1`). El límite de intentos de inicio de sesión, el candado de "una generación a la vez" y SQLite viven en un solo proceso; con 4 workers esas protecciones dejarían de ser fiables.
+- **`GET /health`:** responde `{"status": "ok"}` solo si la API arrancó y la base contesta; lo usa el `HEALTHCHECK` del contenedor.
+- **Estado fuera del contenedor:** la base de datos (`/data/zukedev.db`) y las imágenes subidas (`/app/static/img`) están en volúmenes de Docker, así que sobreviven a cada actualización de la imagen.
+- **Configuración y secretos** (`JWT_SECRET`, `GITHUB_PAGES_TOKEN`…) se inyectan desde un `.env` que solo existe en el servidor; nunca van dentro de la imagen.
+- **`deploy/docker-compose.yml`** levanta la API y el front (Caddy con HTTPS automático) y **`.github/workflows/docker.yml`** corre las pruebas y publica la imagen en GitHub Container Registry en cada `push` a `main`.
+- `TRUST_PROXY=1` y `--forwarded-allow-ips` hacen que la API vea la IP real y el `https` de quien visita, aunque la petición llegue a través de Caddy.
 
 ## Contenido por bloques
 
