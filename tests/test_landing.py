@@ -440,3 +440,21 @@ def test_landing_preview_without_content_is_404(client):
     response = client.get("/landing-preview/")
     assert response.status_code == 404
     assert response.json()["error"] == "NOT_FOUND"
+
+
+def test_write_local_copy_empties_the_folder_without_deleting_it(tmp_path):
+    """En el contenedor la carpeta madre es de root: hay que vaciar el contenido, nunca borrar la carpeta misma."""
+    target = tmp_path / "site_landing"
+    (target / "viejo").mkdir(parents=True)
+    (target / "viejo" / "a.txt").write_text("a")
+    (target / "suelto.html").write_text("x")
+    inode = target.stat().st_ino
+    generator.write_local_copy({"index.html": b"nuevo", "css/s.css": b"c"}, target)
+    assert target.stat().st_ino == inode  # la misma carpeta (no se borró y se volvió a crear)
+    assert sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()) == ["css/s.css", "index.html"]
+    assert (target / "index.html").read_bytes() == b"nuevo"
+
+
+def test_write_local_copy_creates_the_folder_if_missing(tmp_path):
+    generator.write_local_copy({"index.html": b"hola"}, tmp_path / "no_existe")
+    assert (tmp_path / "no_existe" / "index.html").read_bytes() == b"hola"

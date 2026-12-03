@@ -77,9 +77,17 @@ def start_build(site_id: int = SITE_ID) -> int:
 
 
 def write_local_copy(files: Dict[str, bytes], target: Path) -> None:
-    """Escribe el sitio en una carpeta local (se borra la versión anterior)."""
-    if target.exists():
-        shutil.rmtree(target)
+    """Escribe el sitio en una carpeta local (se borra la versión anterior).
+
+    Se vacía el CONTENIDO de la carpeta, no la carpeta misma: borrarla exige permiso de escritura en su carpeta madre
+    (en el contenedor /app es de root y la API corre como usuario sin privilegios) y falla si la carpeta es un volumen.
+    """
+    target.mkdir(parents=True, exist_ok=True)
+    for old in target.iterdir():
+        if old.is_dir() and not old.is_symlink():
+            shutil.rmtree(old)
+        else:
+            old.unlink()
     for path, content in files.items():
         file = target / path
         file.parent.mkdir(parents=True, exist_ok=True)

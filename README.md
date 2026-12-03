@@ -56,7 +56,7 @@ Para que el generador publique en GitHub Pages, antes hay que crear el archivo `
 pytest -v
 ```
 
-135 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
+137 pruebas (`tests/test_cms.py` y `tests/test_landing.py`). No hace falta tener el servidor encendido: `TestClient` llama a la API directamente.
 
 - Usan una base temporal (`tests/conftest.py`), así que no tocan tu `zukedev.db`.
 - Nunca suben nada a GitHub: ignoran tu `.env` y usan una imitación de la API de GitHub que guarda los archivos en memoria.

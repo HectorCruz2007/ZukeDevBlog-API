@@ -57,7 +57,7 @@ ZukeDevBlog-API/
 ├── tests/
 │   ├── conftest.py      # Las pruebas usan una base temporal y nunca tu .env
 │   ├── test_cms.py      # 90 pruebas con pytest + TestClient (GitHub simulado, JWT, bcrypt, límite de intentos y cambio de contraseña)
-│   └── test_landing.py  # 45 pruebas de la landing: contenido, validaciones, generación en su repositorio, vista previa, fechas y migración de bases viejas
+│   └── test_landing.py  # 47 pruebas de la landing: contenido, validaciones, generación en su repositorio, vista previa, fechas y migración de bases viejas
 ├── site_assets/
 │   └── style.css        # Estilos del blog publicado (los mismos del front)
 ├── landing_template/    # Lo que usa la landing: css/styles.css, js/main.js, assets/icons/ (tecnologías) y assets/images/ (imágenes del contenido inicial)
